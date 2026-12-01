@@ -76,7 +76,7 @@ int main(int argc, char *argv[]) {
 	char url[512], texto[256], respuesta[256];
 	long offset = 0;
 	
-	printf("Bot iniciado...\n");
+	printf("Ya puedes hablar con el bot!!\n");
 	
 	while (1) {
 		char url_updates[256];
