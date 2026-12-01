@@ -79,33 +79,64 @@ int main(int argc, char *argv[]) {
 	printf("Bot iniciado...\n");
 	
 	while (1) {
-		snprintf(url, sizeof(url), "https://api.telegram.org/bot%s/getUpdates?offset=%ld", token, offset);
-		char *json = realizar_peticion(url);
+		char url_updates[256];
+		snprintf(url_updates, sizeof(url_updates), "https://api.telegram.org/bot%s/getUpdates?offset=%ld", token, offset);
+		char *json = realizar_peticion(url_updates);
 		
-		if (json && strstr(json, "\"update_id\":")) {
-			offset = extraer_entero(json, "\"update_id\":") + 1;
-			
-			const char *chat_ptr = strstr(json, "\"chat\":");
-			long chat_id = chat_ptr ? extraer_entero(chat_ptr, "\"id\":") : 0;
-			extraer_texto(json, "\"text\":\"", texto);
-			
-			if (chat_id != 0 && strlen(texto) > 0) {
-				printf("Mensaje: %s\n", texto);
+		if (json) {
+			long update_id = extraer_entero(json, "\"update_id\":");
+			if (update_id != 0) {
+				offset = update_id + 1;
 				
-				if (strcmp(texto, "hola") == 0 || strcmp(texto, "Hola") == 0)
-					strcpy(respuesta, "Hola!%20Como%20estas?");
-				else if (strcmp(texto, "chau") == 0 || strcmp(texto, "Chau") == 0)
-					strcpy(respuesta, "Chau!%20Nos%20vemos.");
-				else
-					strcpy(respuesta, "No%20entendi%20el%20mensaje.");
+				long chat_id = 0;
+				long fecha_unix = 0;
+				char nombre[100] = "";
+				char texto[256] = "";
 				
-				snprintf(url, sizeof(url), "https://api.telegram.org/bot%s/sendMessage?chat_id=%ld&text=%s",
-						 token, chat_id, respuesta);
-				char *res = realizar_peticion(url);
-				free(res);
+				const char *chat_ptr = strstr(json, "\"chat\":");
+				if (chat_ptr) {
+					chat_id = extraer_entero(chat_ptr, "\"id\":");
+					extraer_texto(chat_ptr, "\"first_name\":\"", nombre);
+					fecha_unix = extraer_entero(chat_ptr, "\"date\":");
+				}
+				extraer_texto(json, "\"text\":\"", texto);
+				
+				if (chat_id != 0 && strlen(texto) > 0) {
+					FILE *log = fopen("historial.txt", "a");
+					if (log) {
+						fprintf(log, "[RECIBIDO] Hora Unix: %ld | Nombre: %s | Mensaje: %s\n", fecha_unix, nombre, texto);
+						fclose(log);
+					}
+					
+					char url_send[512] = "";
+					char texto_log[256] = "";
+					
+					if (strstr(texto, "hola") != NULL || strstr(texto, "Hola") != NULL) {
+						snprintf(url_send, sizeof(url_send), "https://api.telegram.org/bot%s/sendMessage?chat_id=%ld&text=Hola,%%20%s!", token, chat_id, nombre);
+						snprintf(texto_log, sizeof(texto_log), "Hola, %s! Como estas?", nombre);
+					}
+				
+					else if (strstr(texto, "chau") != NULL || strstr(texto, "Chau") != NULL) {
+						snprintf(url_send, sizeof(url_send), "https://api.telegram.org/bot%s/sendMessage?chat_id=%ld&text=Chau,%%20%s!%%20Nos%%20vemos!", token, chat_id, nombre);
+						snprintf(texto_log, sizeof(texto_log), "Chau, %s! Nos vemos!", nombre);
+					}
+					
+					if (strlen(url_send) > 0) {
+						char *res = realizar_peticion(url_send);
+						if (res) {
+							long fecha_envio = extraer_entero(res, "\"date\":");
+							FILE *log_env = fopen("historial.txt", "a");
+							if (log_env) {
+								fprintf(log_env, "[ENVIADO]  Hora Unix: %ld | Nombre: Bot | Mensaje: %s\n", fecha_envio, texto_log);
+								fclose(log_env);
+							}
+							free(res);
+						}
+					}
+				}
 			}
+			free(json);
 		}
-		free(json);
 		sleep(2);
 	}
 	return 0;
